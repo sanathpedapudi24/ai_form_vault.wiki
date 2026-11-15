@@ -2,7 +2,7 @@
 
 Reading an Indian ID card from a phone photo is harder than it looks: laminated cards glare, passbooks are faint, and cheap sensors soften small print. The pipeline is built around that — a cheap first pass that usually succeeds, and progressively more aggressive passes that only run when it doesn't.
 
-All of it runs on-device through **ML Kit Text Recognition** (Latin script). Nothing is uploaded.
+All of it runs on-device through **ML Kit Text Recognition**. The default recognizer is the **Latin** model; when a scan has no usable Latin-script name the pipeline runs a fallback pass with the **Devanagari** model (`play-services-mlkit-text-recognition-devanagari`) and merges the Hindi name facts. Nothing is uploaded.
 
 ---
 

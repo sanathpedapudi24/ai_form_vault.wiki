@@ -22,13 +22,13 @@ You can verify the first point yourself in [`AndroidManifest.xml`](https://githu
 
 | Item | Protection |
 |---|---|
-| Vault metadata (`vault.bin`) | AES-256-GCM, key in the Android Keystore (alias `vault`) |
+| Vault metadata (Room database on SQLCipher, `vault.db`) | AES-256, key in the Android Keystore (alias `vault`) wrapping a random database key |
 | Page images (`img/<id>_<page>.bin`) | Same key, same cipher |
 | Backup files (`.aivault`) | AES-256-GCM with a key derived from your passphrase |
 
-- The vault key is generated inside the hardware-backed `AndroidKeyStore` and never leaves it. On devices with a TEE or Secure Element it is not extractable.
-- Every write uses a fresh 12-byte IV, so identical plaintext never produces identical ciphertext.
-- Writes are atomic (temp file + rename), so an interrupted write cannot corrupt the vault or silently truncate a page.
+- The vault key is generated inside the hardware-backed `AndroidKeyStore` and never leaves it. On devices with a TEE or Secure Element it is not extractable. The vault metadata itself is now a Room database whose SQLite engine is wrapped in SQLCipher with that key (Room 2 + `net.zetetic:sqlcipher-android`), replacing the earlier single encrypted JSON file; a one-time migration imported the JSON into the database and retired it as `vault.bin.migrated`.
+- Every write uses a fresh IV, so identical plaintext never produces identical ciphertext.
+- Writes are atomic (Room transactions / temp file + rename), so an interrupted write cannot corrupt the vault or silently truncate a page.
 - **Wipe** deletes the files *and* the keystore entry. Without the key, any recovered ciphertext is undecryptable.
 
 ### Backup passphrase

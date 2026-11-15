@@ -6,6 +6,10 @@ Status, not promises. Anything not marked shipped is an idea, not a commitment.
 
 ## Shipped
 
+### 4.2.0 — storage and language
+- Vault metadata moved from an encrypted JSON file into a **Room database on SQLCipher** (random DB key sealed by the hardware-backed Keystore key), with a one-time, verified migration from `vault.bin` into the database.
+- Devanagari fallback OCR so Hindi-printed names are read when the Latin pass finds no name.
+
 ### 4.1.1 — current
 - Signed release pipeline end to end: tests → lint → debug APK → signed release → GitHub Release.
 - Release keystore provisioned and stored as repository secrets; `apksigner verify` is a hard gate.
@@ -29,7 +33,6 @@ These are understood limitations, not surprises:
 
 | Gap | Impact | Notes |
 |---|---|---|
-| Whole vault is one encrypted JSON in memory | Fine for hundreds of documents; degrades beyond that | Documented in `Store.kt`; the intended fix is Room + SQLCipher |
 | Backup is built in memory | A very large vault could spike memory during export | Streaming writer would fix it |
 | No PIN recovery | Forgetting the PIN means wipe | Deliberate: no account exists to recover through |
 | Heuristic extraction | Unusual layouts will mis-read fields | Mitigated by mandatory review; a mis-read never becomes a silent wrong record |
@@ -42,13 +45,9 @@ These are understood limitations, not surprises:
 
 Roughly ordered by value-to-effort, all unstarted:
 
-1. **Search and fill in regional languages** — ML Kit supports Devanagari and other scripts; Hindi and Marathi documents and forms are a large share of the real use case.
-2. **Batch import** — point at a folder or a multi-page PDF and file each document without repeating the flow.
-3. **Per-document field re-scan** — fix one bad field from the document view instead of re-scanning the whole page.
-4. **Duplicate detection** — warn when the same document number is scanned twice.
-5. **Storage migration** — move to Room + SQLCipher for vaults beyond a few hundred documents.
-6. **Household view** — group documents by person into a printable/shareable summary for a specific application.
-7. **Wear/quick-tile shortcut** — open the digital ID without unlocking the whole app.
+1. **Search and fill in regional languages beyond Devanagari** — ML Kit supports other scripts; Marathi and other Indian language documents are a large share of the real use case.
+2. **Household view** — group documents by person into a printable/shareable summary for a specific application.
+3. **Wear/quick-tile shortcut** — open the digital ID without unlocking the whole app.
 
 ---
 

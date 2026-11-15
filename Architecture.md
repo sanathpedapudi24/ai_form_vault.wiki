@@ -1,6 +1,6 @@
 # Architecture
 
-A single-module Android app: pure Kotlin, Jetpack Compose for UI, no DI framework, no database, no networking. State lives in one observable object and one encrypted file.
+A single-module Android app: pure Kotlin, Jetpack Compose for UI, no DI framework, no networking. State lives in one observable object and one Room database backed by SQLCipher, plus one encrypted file per page image.
 
 ---
 
@@ -11,6 +11,7 @@ app/src/main/java/com/aiformvault/
 ├── MainActivity.kt      Entry point; sets content, locks on resume
 ├── Model.kt             Domain types: documents, people, facts, profile derivation
 ├── Store.kt             Encrypted persistence, image storage, backup import/export
+├── VaultDb.kt           Room database, row types, row ↔ VaultData mapping
 ├── Lock.kt              PIN hashing, cooldown, feature toggles
 ├── Ocr.kt               ML Kit wrapper + adaptive multi-pass image pipeline
 ├── Extractor.kt         Text → document type + facts (regex + heuristics)
@@ -34,6 +35,7 @@ Tests live in `app/src/test/java/com/aiformvault/` and are pure JVM — no Andro
 | `ExtractorTest.kt` | 11 | OCR text → document type and facts, per document type |
 | `MatchingTest.kt` | 10 | Label matching, name fuzziness, search |
 | `FeedbackTest.kt` | 9 | Manual-fact precedence, mismatch detection, profile derivation |
+| `VaultRowsTest.kt` | 3 | Room row ↔ VaultData mapping round-trip |
 
 ---
 
@@ -76,22 +78,20 @@ Keeping these as functions means an edit to one document instantly and consisten
 
 ## Storage
 
-`Store.kt` — one encrypted JSON file plus one encrypted file per page image.
+`Store.kt` — vault metadata lives in a **Room database on top of SQLCipher**; page images are encrypted files of their own.
 
 ```
-filesDir/vault.bin            AES-256-GCM, Android Keystore key, alias "vault"
-filesDir/img/<docId>_<page>.bin   same key; JPEG q88, max side 2000px
+filesDir/vault.db        Room database, encrypted with SQLCipher (key: random DB key sealed by Keystore key)
+filesDir/img/<docId>_<page>.bin   AES-256-GCM, Android Keystore key, alias "vault"; JPEG q88, max side 2000px
+filesDir/db.key          sealed random database key (Keystore alias "vault"), for opening vault.db
 ```
 
-- **Key**: AES-256 in the Android Keystore (`AndroidKeyStore`), GCM mode, no padding. Hardware-backed on devices that support it. The key is generated on first use and never leaves the keystore.
-- **Envelope**: `iv || ciphertext` — a fresh 12-byte IV per write, 128-bit GCM tag.
-- **Atomic writes**: bytes go to `*.tmp` then rename, so a crash mid-write cannot leave a half-written vault.
+- **Database key**: a random 256-bit key is generated once and sealed with the hardware-backed Android Keystore key (AES-256-GCM, alias `vault`), stored in `db.key` and handed to SQLCipher on open. The key is never derived from the user's PIN, so background work can read the vault before any lock screen entry.
+- **Envelope**: SQLCipher (AES-256-CBC + HMAC-SHA256 internally) with the database key; a fresh IV per connection/write.
+- **Atomic writes**: Room runs each store operation inside one transaction (`VaultDao.replaceAll`), so a crash mid-write cannot leave a half-open database.
+- **Migration**: on first launch after the upgrade, a leftover `vault.bin` is imported into the new database, the row counts are verified, and only then is the file renamed to `vault.bin.migrated` as a fallback. A corrupt legacy file never migrates, so the only good copy is never at risk.
 - **Images are re-encoded** before encryption (≤2000px, JPEG q88) — readable, but the vault stays small.
 - **Wipe** deletes `filesDir`, `cacheDir` and the keystore entry. Without the key, leftover ciphertext is useless.
-
-### Why one JSON file
-
-Deliberate trade-off, documented in the source: a whole-vault encrypted JSON held in memory is simple and fast for hundreds of documents. Beyond that it should become Room + SQLCipher. Scans are the bulk of the bytes, and those are already separate files.
 
 ### Backup format
 
